@@ -1,0 +1,13 @@
+build/
+dist/
+out/
+cmake-build-*/
+.vs/
+.vscode/
+*.user
+*.suo
+*.log
+*.old
+*.new
+*.tmp
+SHA256SUMS.txt

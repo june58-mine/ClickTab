@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (MSVC Release)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Release
+        run: cmake --build build --config Release
+
+      - name: Run Unit Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Stage Artifacts and SHA256SUMS
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build\Release\ClickTab.exe dist\ClickTab.exe
+          $hash = (Get-FileHash dist\ClickTab.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ClickTab.exe" | Out-File -FilePath dist\SHA256SUMS.txt -Encoding ascii -NoNewline
+          Write-Host "Prepared dist/ClickTab.exe ($((Get-Item dist\ClickTab.exe).Length) bytes)"
+          Write-Host "SHA-256: $hash"
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          gh release create $tag dist\ClickTab.exe dist\SHA256SUMS.txt --title "ClickTab $tag" --generate-notes
