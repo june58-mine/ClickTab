@@ -65,6 +65,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR lpCmdLine, int) {
 
     clicktab::ExclusionFilter filter;
     filter.SetExcludedApps(config.excluded_apps);
+    filter.SetAutoExcludeWindowsGames(config.auto_exclude_windows_games);
 
     clicktab::HookEngine hook;
     hook.SetEnabled(config.enabled);

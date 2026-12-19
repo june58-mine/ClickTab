@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -209,6 +210,18 @@ void TestConfigAndExclusion() {
     CHECK(filter.IsExeNameExcluded(L"game.exe"));
     CHECK(!filter.IsExeNameExcluded(L"notepad.exe"));
 
+    // Windows-recognized game auto-exclusion
+    filter.SetWindowsGameListForTest({ L"C:\\Games\\Cyberpunk2077.exe" });
+    filter.SetAutoExcludeWindowsGames(true);
+    CHECK(filter.IsExeNameExcluded(L"cyberpunk2077.exe"));
+    CHECK(filter.GetExcludedAppsSorted().size() == 2); // manual list unchanged
+    filter.SetAutoExcludeWindowsGames(false);
+    CHECK(!filter.IsExeNameExcluded(L"cyberpunk2077.exe"));
+    CHECK(filter.IsExeNameExcluded(L"cs2.exe")); // manual still excluded
+
+    // Live GameConfigStore query should succeed cleanly without throwing
+    (void)ExclusionFilter::QueryWindowsGameConfigStoreExes();
+
     wchar_t temp_dir[MAX_PATH]{};
     GetTempPathW(MAX_PATH, temp_dir);
     std::wstring cfg_path = std::wstring(temp_dir) + L"ClickTab_test_cfg\\config.ini";
@@ -219,6 +232,7 @@ void TestConfigAndExclusion() {
     out.start_with_windows = true;
     out.run_as_admin = true;
     out.auto_check_updates = false;
+    out.auto_exclude_windows_games = false;
     out.excluded_apps = { L"C:\\Games\\VALORANT.EXE", L"cs2.exe", L"CS2.EXE" };
 
     CHECK(SaveConfig(cfg_path, out));
@@ -228,9 +242,24 @@ void TestConfigAndExclusion() {
     CHECK(in.start_with_windows == true);
     CHECK(in.run_as_admin == true);
     CHECK(in.auto_check_updates == false);
+    CHECK(in.auto_exclude_windows_games == false);
     CHECK(in.excluded_apps.size() == 2);
     CHECK(in.excluded_apps[0] == L"cs2.exe");
     CHECK(in.excluded_apps[1] == L"valorant.exe");
+
+    DeleteFileW(cfg_path.c_str());
+
+    // Upgrade compatibility: v1.0.0 config without auto_exclude_windows_games defaults to true
+    HANDLE hLegacy = CreateFileW(cfg_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK(hLegacy != INVALID_HANDLE_VALUE);
+    if (hLegacy != INVALID_HANDLE_VALUE) {
+        const char* legacy_ini = "[Settings]\r\nenabled=1\r\n";
+        DWORD w = 0;
+        WriteFile(hLegacy, legacy_ini, static_cast<DWORD>(strlen(legacy_ini)), &w, nullptr);
+        CloseHandle(hLegacy);
+        AppConfig upgraded = LoadConfig(cfg_path);
+        CHECK(upgraded.auto_exclude_windows_games == true);
+    }
 
     DeleteFileW(cfg_path.c_str());
     RemoveDirectoryW((std::wstring(temp_dir) + L"ClickTab_test_cfg").c_str());

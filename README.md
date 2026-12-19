@@ -16,8 +16,9 @@ Ultra-lightweight native Windows utility (C++ / Win32 API) that maps **Hold Left
   - **Mouse Wheel Up / Down** while the switcher is open: move to the previous (`Shift+Tab`) or next (`Tab`) window.
   - Release **Left-Click**: confirm and switch to the selected window.
   - Press **Esc** (or pause/exit): safely cancels and releases `Alt` so keys never get stuck.
-- **Per-app Exclusion List (`.exe`)**:
-  - Manual `.exe` allow-skip list only (no flaky fullscreen auto-detection).
+- **Windows Game Auto-Detection + Manual Exclusion List (`.exe`)**:
+  - Automatically pauses in Windows-recognized games (enabled by default, toggleable in Settings) using two official Windows signals: the **Game Mode / Game Bar registry** (`HKCU\System\GameConfigStore\Children`) for windowed & borderless games, and `SHQueryUserNotificationState` (`QUNS_RUNNING_D3D_FULL_SCREEN`) for Direct3D exclusive fullscreen games — without false positives on YouTube or browser fullscreen.
+  - Also supports a manual `.exe` exclusion list for games Windows has not categorized yet.
   - Checks both the foreground window and the window under the cursor with fast handle caching and an `NtQuerySystemInformation` fallback for protected/anti-cheat processes.
   - Add apps from a live **Running Apps** picker (with icons & window titles) or via **Browse .exe...**, and remove with one click or `Delete`.
 - **Ultra-Lightweight & Portable**:
@@ -69,8 +70,9 @@ Get-FileHash .\ClickTab.exe -Algorithm SHA256
   - 전환기가 열린 상태에서 **마우스 휠 위/아래**: 이전 창(`Shift+Tab`) / 다음 창(`Tab`)으로 이동합니다.
   - **좌클릭 해제**: 선택한 창으로 전환을 확정합니다.
   - **Esc** 키 또는 일시정지/종료 시 `Alt` 키를 안전하게 해제해 키 고정 현상을 방지합니다.
-- **예외 앱 관리 (`.exe`)**:
-  - 수동 등록한 `.exe` 목록에서만 작동을 중지합니다 (전체화면 자동 감지로 인한 오작동 없음).
+- **Windows 게임 자동 감지 + 수동 예외 앱 관리 (`.exe`)**:
+  - **Windows가 게임으로 인식한 앱에서 자동 비활성화**(기본 켜짐, 설정에서 토글 가능): `HKCU\System\GameConfigStore\Children`(창 모드/테두리 없는 전체화면 게임)와 `SHQueryUserNotificationState`의 `QUNS_RUNNING_D3D_FULL_SCREEN`(Direct3D 독점 전체화면 게임) 두 가지 신호를 조합해 유튜브·브라우저 F11 오탐 없이 게임만 판별합니다.
+  - Windows가 아직 게임으로 분류하지 않은 앱을 위한 수동 `.exe` 예외 목록도 함께 지원합니다.
   - 활성 창과 커서 아래 창의 `.exe`를 캐싱으로 빠르게 판별하며, 안티치트 등으로 `OpenProcess`가 차단된 프로세스도 `NtQuerySystemInformation` 폴백으로 확인합니다.
   - **실행 중인 앱 추가...** (아이콘/창 제목 표시) 및 **파일 찾아보기...** 지원, 목록 선택 후 제거 버튼 또는 `Delete` 키로 즉시 취소 가능.
 - **초경량 포터블 단일 파일**:

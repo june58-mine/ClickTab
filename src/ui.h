@@ -55,6 +55,7 @@ private:
     void OpenRunningAppsPicker();
 
     void OnToggleEnabled();
+    void OnToggleAutoGames();
     void OnToggleStartup();
     void OnToggleAdmin();
     void OnToggleAutoUpdate();
@@ -96,6 +97,7 @@ private:
     HWND btn_browse_exe_ = nullptr;
     HWND btn_remove_ = nullptr;
     HWND grp_options_ = nullptr;
+    HWND chk_auto_games_ = nullptr;
     HWND chk_startup_ = nullptr;
     HWND chk_admin_ = nullptr;
     HWND lbl_admin_badge_ = nullptr;

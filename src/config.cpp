@@ -137,6 +137,8 @@ AppConfig LoadConfig(const std::wstring& path) {
                 cfg.run_as_admin = ParseBool(val, cfg.run_as_admin);
             } else if (key == L"auto_check_updates") {
                 cfg.auto_check_updates = ParseBool(val, cfg.auto_check_updates);
+            } else if (key == L"auto_exclude_windows_games") {
+                cfg.auto_exclude_windows_games = ParseBool(val, cfg.auto_exclude_windows_games);
             } else if (key == L"language") {
                 if (val == L"ko" || val == L"KO") cfg.language = LanguageSetting::Ko;
                 else if (val == L"en" || val == L"EN") cfg.language = LanguageSetting::En;
@@ -172,6 +174,7 @@ bool SaveConfig(const std::wstring& path, const AppConfig& cfg) {
     out << L"start_with_windows=" << (cfg.start_with_windows ? L"1" : L"0") << L"\r\n";
     out << L"run_as_admin=" << (cfg.run_as_admin ? L"1" : L"0") << L"\r\n";
     out << L"auto_check_updates=" << (cfg.auto_check_updates ? L"1" : L"0") << L"\r\n";
+    out << L"auto_exclude_windows_games=" << (cfg.auto_exclude_windows_games ? L"1" : L"0") << L"\r\n";
     out << L"\r\n[Exclusions]\r\n";
 
     std::vector<std::wstring> unique_apps;

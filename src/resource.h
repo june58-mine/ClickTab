@@ -25,6 +25,7 @@
 #define IDC_BTN_MINIMIZE_TRAY    1014
 #define IDC_BTN_EXIT_APP         1015
 #define IDC_LBL_ADMIN_BADGE      1016
+#define IDC_CHK_AUTO_GAMES       1017
 
 // Running apps picker dialog controls
 #define IDC_LIST_RUNNING         2001

@@ -1,6 +1,7 @@
 #include "exclusion.h"
 
 #include <dwmapi.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cwctype>
@@ -119,9 +120,134 @@ std::vector<std::wstring> ExclusionFilter::GetExcludedAppsSorted() const {
     return out;
 }
 
+void ExclusionFilter::SetAutoExcludeWindowsGames(bool enabled) {
+    if (auto_exclude_windows_games_ == enabled && (!enabled || games_loaded_)) {
+        return;
+    }
+    auto_exclude_windows_games_ = enabled;
+    ++generation_;
+    cache_.fill(CacheSlot{});
+    if (enabled && !using_test_games_ && !games_loaded_) {
+        RefreshWindowsGameList();
+    }
+}
+
+void ExclusionFilter::RefreshWindowsGameList() {
+    if (using_test_games_) return;
+
+    HKEY hKey = nullptr;
+    FILETIME ft{};
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"System\\GameConfigStore\\Children", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+        RegQueryInfoKeyW(hKey, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                         nullptr, nullptr, nullptr, nullptr, &ft);
+        RegCloseKey(hKey);
+    }
+
+    const auto games = QueryWindowsGameConfigStoreExes();
+    windows_games_.clear();
+    for (const auto& exe : games) {
+        windows_games_.insert(exe);
+    }
+    last_games_write_time_ = ft;
+    last_games_check_tick_ = GetTickCount64();
+    games_loaded_ = true;
+    ++generation_;
+    cache_.fill(CacheSlot{});
+}
+
+void ExclusionFilter::RefreshWindowsGameListIfChanged() {
+    if (!auto_exclude_windows_games_ || using_test_games_) return;
+
+    const ULONGLONG now = GetTickCount64();
+    if (games_loaded_ && (now - last_games_check_tick_) < 10000ULL) {
+        return;
+    }
+    last_games_check_tick_ = now;
+
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"System\\GameConfigStore\\Children", 0, KEY_READ, &hKey) != ERROR_SUCCESS) {
+        return;
+    }
+
+    FILETIME ft{};
+    const LONG rc = RegQueryInfoKeyW(hKey, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                     nullptr, nullptr, nullptr, nullptr, &ft);
+    RegCloseKey(hKey);
+    if (rc != ERROR_SUCCESS) {
+        return;
+    }
+
+    if (!games_loaded_ ||
+        ft.dwLowDateTime != last_games_write_time_.dwLowDateTime ||
+        ft.dwHighDateTime != last_games_write_time_.dwHighDateTime) {
+        RefreshWindowsGameList();
+    }
+}
+
+void ExclusionFilter::SetWindowsGameListForTest(const std::vector<std::wstring>& games) {
+    windows_games_.clear();
+    for (const auto& app : games) {
+        std::wstring norm = NormalizeExeName(app);
+        if (!norm.empty()) {
+            windows_games_.insert(std::move(norm));
+        }
+    }
+    using_test_games_ = true;
+    games_loaded_ = true;
+    ++generation_;
+    cache_.fill(CacheSlot{});
+}
+
+bool ExclusionFilter::IsD3DFullscreenActive() {
+    QUERY_USER_NOTIFICATION_STATE state = QUNS_ACCEPTS_NOTIFICATIONS;
+    if (SUCCEEDED(SHQueryUserNotificationState(&state))) {
+        return state == QUNS_RUNNING_D3D_FULL_SCREEN;
+    }
+    return false;
+}
+
+std::vector<std::wstring> ExclusionFilter::QueryWindowsGameConfigStoreExes() {
+    std::vector<std::wstring> results;
+    std::unordered_set<std::wstring> seen;
+
+    HKEY hRoot = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"System\\GameConfigStore\\Children", 0, KEY_READ, &hRoot) != ERROR_SUCCESS) {
+        return results;
+    }
+
+    DWORD index = 0;
+    wchar_t subkey_name[256]{};
+    for (;;) {
+        DWORD name_len = static_cast<DWORD>(std::size(subkey_name));
+        const LONG rc = RegEnumKeyExW(hRoot, index++, subkey_name, &name_len, nullptr, nullptr, nullptr, nullptr);
+        if (rc != ERROR_SUCCESS) {
+            break;
+        }
+
+        wchar_t exe_path[1024]{};
+        DWORD path_bytes = sizeof(exe_path);
+        const LONG val_rc = RegGetValueW(hRoot, subkey_name, L"MatchedExeFullPath",
+                                         RRF_RT_REG_SZ, nullptr, exe_path, &path_bytes);
+        if (val_rc == ERROR_SUCCESS && exe_path[0] != L'\0') {
+            std::wstring norm = NormalizeExeName(exe_path);
+            if (!norm.empty() && norm != L"explorer.exe" && seen.insert(norm).second) {
+                results.push_back(std::move(norm));
+            }
+        }
+    }
+
+    RegCloseKey(hRoot);
+    std::sort(results.begin(), results.end());
+    return results;
+}
+
 bool ExclusionFilter::IsExeNameExcluded(const std::wstring& exe_name) const {
-    if (excluded_.empty()) return false;
-    return excluded_.find(NormalizeExeName(exe_name)) != excluded_.end();
+    if (!auto_exclude_windows_games_ && excluded_.empty()) return false;
+    const std::wstring norm = NormalizeExeName(exe_name);
+    if (norm.empty()) return false;
+    if (excluded_.find(norm) != excluded_.end()) return true;
+    if (auto_exclude_windows_games_ && windows_games_.find(norm) != windows_games_.end()) return true;
+    return false;
 }
 
 std::wstring ExclusionFilter::QueryProcessImagePathByPid(DWORD pid) {
@@ -143,7 +269,7 @@ std::wstring ExclusionFilter::QueryProcessImagePathByPid(DWORD pid) {
 }
 
 bool ExclusionFilter::LookupWindowExcludedCached(HWND hwnd) {
-    if (!hwnd || excluded_.empty()) return false;
+    if (!hwnd || (!auto_exclude_windows_games_ && excluded_.empty())) return false;
 
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
@@ -170,7 +296,14 @@ bool ExclusionFilter::IsWindowExcluded(HWND hwnd) {
 }
 
 bool ExclusionFilter::IsExcludedAtPoint(POINT pt) {
-    if (excluded_.empty()) return false;
+    if (!auto_exclude_windows_games_ && excluded_.empty()) return false;
+
+    if (auto_exclude_windows_games_) {
+        RefreshWindowsGameListIfChanged();
+        if (IsD3DFullscreenActive()) {
+            return true;
+        }
+    }
 
     HWND fg = GetForegroundWindow();
     if (fg && LookupWindowExcludedCached(fg)) {

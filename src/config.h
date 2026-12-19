@@ -17,6 +17,7 @@ struct AppConfig {
     bool start_with_windows = false;
     bool run_as_admin = false;
     bool auto_check_updates = true;
+    bool auto_exclude_windows_games = true;
     std::vector<std::wstring> excluded_apps;
 };
 

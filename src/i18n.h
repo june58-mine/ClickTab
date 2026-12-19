@@ -19,6 +19,7 @@ struct Strings {
     const wchar_t* btn_browse_exe;
     const wchar_t* btn_remove;
     const wchar_t* grp_options;
+    const wchar_t* chk_auto_games;
     const wchar_t* chk_startup;
     const wchar_t* chk_admin;
     const wchar_t* chk_auto_update;

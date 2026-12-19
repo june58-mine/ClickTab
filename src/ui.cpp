@@ -194,7 +194,7 @@ bool AppUI::Initialize(const LaunchOptions& opts) {
     RegisterClassExW(&pwc);
 
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    RECT rc{ 0, 0, Spx(560), Spx(500) };
+    RECT rc{ 0, 0, Spx(560), Spx(524) };
     AdjustWindowRectExForDpi(&rc, style, FALSE, 0, static_cast<UINT>(dpi_));
 
     const int win_w = rc.right - rc.left;
@@ -342,6 +342,8 @@ void AppUI::CreateControls(HWND hwnd) {
 
     grp_options_ = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
                                    0, 0, 0, 0, hwnd, nullptr, hinstance_, nullptr);
+    chk_auto_games_ = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                                      0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(IDC_CHK_AUTO_GAMES), hinstance_, nullptr);
     chk_startup_ = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
                                    0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(IDC_CHK_STARTUP), hinstance_, nullptr);
     chk_admin_ = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
@@ -370,7 +372,7 @@ void AppUI::CreateControls(HWND hwnd) {
     const HWND all[] = {
         lbl_subtitle_, chk_enabled_, lbl_language_, combo_language_,
         grp_exclusions_, list_exclusions_, btn_add_running_, btn_browse_exe_, btn_remove_,
-        grp_options_, chk_startup_, chk_admin_, lbl_admin_badge_, chk_auto_update_,
+        grp_options_, chk_auto_games_, chk_startup_, chk_admin_, lbl_admin_badge_, chk_auto_update_,
         grp_update_, lbl_update_status_, btn_check_update_, btn_apply_update_, btn_open_github_,
         btn_minimize_tray_, btn_exit_
     };
@@ -382,6 +384,7 @@ void AppUI::CreateControls(HWND hwnd) {
     SendMessageW(lbl_admin_badge_, WM_SETFONT, reinterpret_cast<WPARAM>(font_small_), TRUE);
 
     SendMessageW(chk_enabled_, BM_SETCHECK, config_.enabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(chk_auto_games_, BM_SETCHECK, config_.auto_exclude_windows_games ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chk_startup_, BM_SETCHECK, config_.start_with_windows ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chk_admin_, BM_SETCHECK, config_.run_as_admin ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chk_auto_update_, BM_SETCHECK, config_.auto_check_updates ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -428,13 +431,14 @@ void AppUI::LayoutControls(int w, int h) {
 
     // Options group
     const int grp_opt_y = grp_ex_y + grp_ex_h + Spx(12);
-    const int grp_opt_h = Spx(98);
+    const int grp_opt_h = Spx(122);
     MoveWindow(grp_options_, pad, grp_opt_y, inner_w, grp_opt_h, TRUE);
 
-    MoveWindow(chk_startup_, gx, grp_opt_y + Spx(22), gw, Spx(22), TRUE);
-    MoveWindow(chk_admin_, gx, grp_opt_y + Spx(46), gw - Spx(96), Spx(22), TRUE);
-    MoveWindow(lbl_admin_badge_, gx + gw - Spx(94), grp_opt_y + Spx(49), Spx(94), Spx(18), TRUE);
-    MoveWindow(chk_auto_update_, gx, grp_opt_y + Spx(70), gw, Spx(22), TRUE);
+    MoveWindow(chk_auto_games_, gx, grp_opt_y + Spx(22), gw, Spx(22), TRUE);
+    MoveWindow(chk_startup_, gx, grp_opt_y + Spx(46), gw, Spx(22), TRUE);
+    MoveWindow(chk_admin_, gx, grp_opt_y + Spx(70), gw - Spx(96), Spx(22), TRUE);
+    MoveWindow(lbl_admin_badge_, gx + gw - Spx(94), grp_opt_y + Spx(73), Spx(94), Spx(18), TRUE);
+    MoveWindow(chk_auto_update_, gx, grp_opt_y + Spx(94), gw, Spx(22), TRUE);
 
     // Update group
     const int grp_upd_y = grp_opt_y + grp_opt_h + Spx(12);
@@ -480,6 +484,7 @@ void AppUI::ApplyLanguageStrings() {
     SetWindowTextW(btn_remove_, s.btn_remove);
 
     SetWindowTextW(grp_options_, s.grp_options);
+    SetWindowTextW(chk_auto_games_, s.chk_auto_games);
     SetWindowTextW(chk_startup_, s.chk_startup);
     SetWindowTextW(chk_admin_, s.chk_admin);
     SetWindowTextW(lbl_admin_badge_, IsProcessElevated() ? s.admin_badge_on : s.admin_badge_off);
@@ -819,6 +824,13 @@ void AppUI::OnToggleEnabled() {
     SaveConfig(config_path_, config_);
 }
 
+void AppUI::OnToggleAutoGames() {
+    config_.auto_exclude_windows_games = (SendMessageW(chk_auto_games_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    hook_.ForceRelease();
+    filter_.SetAutoExcludeWindowsGames(config_.auto_exclude_windows_games);
+    SaveConfig(config_path_, config_);
+}
+
 void AppUI::OnToggleStartup() {
     const bool want = (SendMessageW(chk_startup_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     if (want && config_.run_as_admin && !IsProcessElevated()) {
@@ -995,7 +1007,7 @@ LRESULT AppUI::HandleMainMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         const HWND all[] = {
             lbl_subtitle_, chk_enabled_, lbl_language_, combo_language_,
             grp_exclusions_, list_exclusions_, btn_add_running_, btn_browse_exe_, btn_remove_,
-            grp_options_, chk_startup_, chk_admin_, lbl_admin_badge_, chk_auto_update_,
+            grp_options_, chk_auto_games_, chk_startup_, chk_admin_, lbl_admin_badge_, chk_auto_update_,
             grp_update_, lbl_update_status_, btn_check_update_, btn_apply_update_, btn_open_github_,
             btn_minimize_tray_, btn_exit_
         };
@@ -1031,6 +1043,9 @@ LRESULT AppUI::HandleMainMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             return 0;
         case IDC_BTN_REMOVE:
             RemoveSelectedExclusions();
+            return 0;
+        case IDC_CHK_AUTO_GAMES:
+            if (code == BN_CLICKED) OnToggleAutoGames();
             return 0;
         case IDC_CHK_STARTUP:
             if (code == BN_CLICKED) OnToggleStartup();
